@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  해피수주 로그 설정
+  - 하루 단위 롤링: 파일명이 날짜별로 다름 (app.2026-07-01.log, 다음날 ...07-02.log)
+  - 파일 3종: 앱 로그(app) / SQL 로그(app-sql) / 에러 로그(app-error)
+  - SQL 로그는 p6spy 가 남긴다(로거 이름 p6spy). 앱 로그와 분리해 app-sql.날짜.log 로 저장
+  - 프로파일별: local/dev = 콘솔+파일 / prod = 파일만
+  - 로그 경로: LOG_DIR env (기본 logs)
+-->
+<configuration scan="true" scanPeriod="60 seconds">
+
+  <property name="LOG_DIR" value="${LOG_DIR:-logs}"/>
+  <property name="APP" value="app"/>
+  <property name="PATTERN"
+            value="%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"/>
+
+  <!-- 콘솔 (개발용) -->
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder><pattern>${PATTERN}</pattern></encoder>
+  </appender>
+
+  <!-- 전체 로그: 하루 단위 롤링(날짜별 파일) -->
+  <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+      <fileNamePattern>${LOG_DIR}/${APP}.%d{yyyy-MM-dd}.log</fileNamePattern>
+      <maxHistory>30</maxHistory>
+      <totalSizeCap>3GB</totalSizeCap>
+    </rollingPolicy>
+    <encoder><pattern>${PATTERN}</pattern></encoder>
+  </appender>
+
+  <!-- 에러 전용 로그: 하루 단위 롤링 -->
+  <appender name="ERROR_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+      <level>ERROR</level>
+    </filter>
+    <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+      <fileNamePattern>${LOG_DIR}/${APP}-error.%d{yyyy-MM-dd}.log</fileNamePattern>
+      <maxHistory>60</maxHistory>
+      <totalSizeCap>1GB</totalSizeCap>
+    </rollingPolicy>
+    <encoder><pattern>${PATTERN}</pattern></encoder>
+  </appender>
+
+  <!-- SQL 전용 로그: 하루 단위 롤링 (p6spy 가 기록) -->
+  <appender name="SQL_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+      <fileNamePattern>${LOG_DIR}/${APP}-sql.%d{yyyy-MM-dd}.log</fileNamePattern>
+      <maxHistory>14</maxHistory>
+      <totalSizeCap>2GB</totalSizeCap>
+    </rollingPolicy>
+    <encoder><pattern>${PATTERN}</pattern></encoder>
+  </appender>
+
+  <!-- 로컬/개발: 콘솔 + 파일, 앱 로그 DEBUG -->
+  <springProfile name="local,dev,default">
+    <logger name="com.happysuju" level="DEBUG"/>
+    <!-- SQL(p6spy): 콘솔 + SQL 파일. additivity=false 로 앱/에러 파일엔 안 섞이게 함 -->
+    <logger name="p6spy" level="INFO" additivity="false">
+      <appender-ref ref="CONSOLE"/>
+      <appender-ref ref="SQL_FILE"/>
+    </logger>
+    <root level="INFO">
+      <appender-ref ref="CONSOLE"/>
+      <appender-ref ref="FILE"/>
+      <appender-ref ref="ERROR_FILE"/>
+    </root>
+  </springProfile>
+
+  <!-- 운영: 파일만, INFO -->
+  <springProfile name="prod">
+    <logger name="com.happysuju" level="INFO"/>
+    <!-- SQL(p6spy): SQL 파일만 -->
+    <logger name="p6spy" level="INFO" additivity="false">
+      <appender-ref ref="SQL_FILE"/>
+    </logger>
+    <root level="INFO">
+      <appender-ref ref="FILE"/>
+      <appender-ref ref="ERROR_FILE"/>
+    </root>
+  </springProfile>
+
+</configuration>
